@@ -45,32 +45,38 @@ mcp = FastMCP(
 USE_FIRESTORE = os.getenv("USE_FIRESTORE", "false").lower() == "true"
 _simulator = None
 
+_SIM_DATA_PATH = os.path.join(os.path.dirname(__file__), "irrigation_agent", "simulation_data.json")
+
+
+def _load_sim_data() -> dict:
+    """Load simulation_data.json directly — works without Firestore."""
+    import json
+    try:
+        with open(_SIM_DATA_PATH, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        pass
+    return {
+        "plants": {
+            "tomato": {"name": "Tomato", "current_moisture": 45, "garden_id": "garden_1"},
+            "basil":  {"name": "Basil",  "current_moisture": 22, "garden_id": "garden_1"},
+        },
+        "gardens": {
+            "garden_1": {"name": "Demo Garden", "personality": "friendly"},
+        },
+        "water_tank": {"level_percentage": 78, "capacity_liters": 200},
+    }
+
 
 def _sim():
     global _simulator
-    if _simulator is None:
+    if _simulator is None and USE_FIRESTORE:
         try:
             from irrigation_agent.service.firebase_service import FirestoreSimulator
-            _simulator = FirestoreSimulator(use_firestore=USE_FIRESTORE)
+            _simulator = FirestoreSimulator(use_firestore=True)
         except Exception as e:
             logger.warning(f"Simulator unavailable: {e}")
     return _simulator
-
-
-def _fallback(key: str, sub: str | None = None):
-    defaults = {
-        "tank": {"level_percentage": 78, "capacity_liters": 200},
-        "plants": {
-            "tomato": {"name": "Tomato", "current_moisture": 45, "health_score": 3, "garden_id": "garden_1"},
-            "basil":  {"name": "Basil",  "current_moisture": 22, "health_score": 2, "garden_id": "garden_1"},
-        },
-        "gardens": {
-            "garden_1": {"name": "Demo Garden", "personality": "friendly",
-                         "location": {"latitude": -33.45, "longitude": -70.66}},
-        },
-    }
-    data = defaults.get(key, {})
-    return data.get(sub) if sub else data
 
 
 # ---------------------------------------------------------------------------
@@ -91,8 +97,8 @@ def mcp_check_soil_moisture(plant_name: str) -> dict:
     try:
         moisture = sim.get_plant_moisture(plant_name) if sim else None
         if moisture is None:
-            plant = _fallback("plants", plant_name)
-            moisture = plant.get("current_moisture", 50) if plant else 50
+            plant = _load_sim_data().get("plants", {}).get(plant_name, {})
+            moisture = plant.get("current_moisture", 50)
         return {
             "plant": plant_name,
             "moisture_level": moisture,
@@ -115,7 +121,7 @@ def mcp_check_water_tank() -> dict:
     try:
         tank = sim.get_water_tank_status() if sim else None
         if not tank:
-            tank = _fallback("tank")
+            tank = _load_sim_data().get("water_tank", {})
         return {
             "level_percentage": tank.get("level_percentage", 0),
             "capacity_liters": tank.get("capacity_liters", 0),
@@ -136,16 +142,14 @@ def mcp_get_garden_overview(garden_id: str) -> dict:
     Returns:
         Garden name, overall health, plant statuses, critical issues, warnings.
     """
-    sim = _sim()
     try:
-        garden = sim.get_garden(garden_id) if sim else _fallback("gardens", garden_id)
+        data = _load_sim_data()
+        garden = data.get("gardens", {}).get(garden_id)
         if not garden:
             return {"status": "error", "error": f"Garden '{garden_id}' not found",
                     "timestamp": datetime.now().isoformat()}
 
-        plants = sim.get_garden_plants(garden_id) if sim else {
-            k: v for k, v in _fallback("plants").items() if v.get("garden_id") == garden_id
-        }
+        plants = {k: v for k, v in data.get("plants", {}).items() if v.get("garden_id") == garden_id}
 
         plant_summaries = {}
         critical = []
@@ -221,9 +225,8 @@ def mcp_list_gardens() -> dict:
     Returns:
         gardens dict and total_gardens count.
     """
-    sim = _sim()
     try:
-        gardens = sim.get_all_gardens() if sim else _fallback("gardens")
+        gardens = _load_sim_data().get("gardens", {})
         return {
             "gardens": gardens,
             "total_gardens": len(gardens),

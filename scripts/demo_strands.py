@@ -19,11 +19,14 @@ import sys
 # Project root on path
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
+from dotenv import load_dotenv
+load_dotenv(os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env"))
+
 os.environ.setdefault("USE_SIMULATION", "true")
 os.environ.setdefault("USE_FIRESTORE", "false")
 
 TOOLS_ONLY = "--tools-only" in sys.argv
-GARDEN_ID = "garden_demo"
+GARDEN_ID = "garden_1"
 
 print("\n" + "=" * 60)
 print("  ProtoAI Irrigation — Strands Agents (AWS) Demo")
