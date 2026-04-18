@@ -1,15 +1,15 @@
 """
 Main Strands Agent for the Intelligent Irrigation System.
 
-Features demonstrated for the competition:
+Features demonstrated:
   - Custom @tool tools (see tools.py)
   - MCP server integration (irrigation_mcp_server.py via MCPClient)
   - Session management (session_store.py)
 """
 
 import os
+import sys
 import logging
-from contextlib import contextmanager
 
 from strands import Agent
 from strands.models import BedrockModel
@@ -75,73 +75,31 @@ def _get_system_prompt(garden_personality: str | None = None) -> str:
 
 
 # ---------------------------------------------------------------------------
-# MCP client (optional — connects to irrigation_mcp_server.py)
+# MCP client factory
+# MCPClient must wrap BOTH tool listing AND the agent call in the same context.
 # ---------------------------------------------------------------------------
 
 MCP_SERVER_PATH = os.path.join(os.path.dirname(__file__), "..", "irrigation_mcp_server.py")
 USE_MCP = os.getenv("USE_MCP", "true").lower() == "true"
 
-_mcp_client = None
 
+def _make_mcp_client():
+    """Create a fresh MCPClient. Must be used as a context manager per call."""
+    if not USE_MCP:
+        return None
+    try:
+        from strands.tools.mcp import MCPClient
+        from mcp import stdio_client, StdioServerParameters
 
-def _get_mcp_client():
-    """Lazily create the MCP client that connects to our irrigation MCP server."""
-    global _mcp_client
-    if _mcp_client is None and USE_MCP:
-        try:
-            from strands.tools.mcp import MCPClient
-            from mcp import stdio_client, StdioServerParameters
-            import sys
-
-            server_params = StdioServerParameters(
-                command=sys.executable,
-                args=[MCP_SERVER_PATH],
-                env={"USE_SIMULATION": "true", "USE_FIRESTORE": "false"},
-            )
-            _mcp_client = MCPClient(lambda: stdio_client(server_params))
-            logger.info("MCP client created for irrigation_mcp_server")
-        except Exception as e:
-            logger.warning(f"Could not create MCP client: {e}. Falling back to direct tools only.")
-    return _mcp_client
-
-
-# ---------------------------------------------------------------------------
-# Agent factory
-# ---------------------------------------------------------------------------
-
-def create_agent(garden_id: str | None = None, personality: str | None = None) -> Agent:
-    """Create a Strands Agent with session memory + optional MCP tools.
-
-    Args:
-        garden_id: Garden identifier for loading session history.
-        personality: Garden personality string that shapes the system prompt.
-
-    Returns:
-        A configured Strands Agent instance.
-    """
-    model = _get_model()
-    tools = list(ALL_TOOLS)  # direct @tool functions
-
-    # Append MCP tools if the server is available (+1 ticket)
-    mcp_client = _get_mcp_client()
-    if mcp_client:
-        try:
-            mcp_tools = mcp_client.list_tools_sync()
-            tools.extend(mcp_tools)
-            logger.info(f"Loaded {len(mcp_tools)} tools from MCP server")
-        except Exception as e:
-            logger.warning(f"MCP tool listing failed: {e}")
-
-    # Load session history (+1 ticket)
-    messages = get_messages(garden_id) if garden_id else []
-
-    agent = Agent(
-        model=model,
-        tools=tools,
-        system_prompt=_get_system_prompt(personality),
-        messages=messages,
-    )
-    return agent
+        server_params = StdioServerParameters(
+            command=sys.executable,
+            args=[MCP_SERVER_PATH],
+            env={"USE_SIMULATION": "true", "USE_FIRESTORE": "false"},
+        )
+        return MCPClient(lambda: stdio_client(server_params))
+    except Exception as e:
+        logger.warning(f"Could not create MCP client: {e}")
+        return None
 
 
 # ---------------------------------------------------------------------------
@@ -152,6 +110,7 @@ def chat(message: str, garden_id: str = "default", personality: str | None = Non
     """Send a message to the irrigation agent and return the response.
 
     Session history for `garden_id` is loaded before the call and saved after.
+    The MCP client context is opened and closed within this single call.
 
     Args:
         message: User message.
@@ -161,7 +120,33 @@ def chat(message: str, garden_id: str = "default", personality: str | None = Non
     Returns:
         The agent's text response.
     """
-    agent = create_agent(garden_id=garden_id, personality=personality)
-    response = agent(message)
+    model = _get_model()
+    messages = get_messages(garden_id)
+    system_prompt = _get_system_prompt(personality)
+
+    mcp_client = _make_mcp_client()
+
+    if mcp_client:
+        # MCP context manager must wrap both list_tools_sync AND agent call
+        with mcp_client:
+            mcp_tools = mcp_client.list_tools_sync()
+            logger.info(f"Loaded {len(mcp_tools)} MCP tools")
+            all_tools = list(ALL_TOOLS) + mcp_tools
+            agent = Agent(
+                model=model,
+                tools=all_tools,
+                system_prompt=system_prompt,
+                messages=messages,
+            )
+            response = agent(message)
+    else:
+        agent = Agent(
+            model=model,
+            tools=list(ALL_TOOLS),
+            system_prompt=system_prompt,
+            messages=messages,
+        )
+        response = agent(message)
+
     save_messages(garden_id, agent.messages)
     return str(response)
