@@ -45,9 +45,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="ProtoAI Irrigation — Strands Agents (AWS)",
+    title="Irrigation Agent — Strands Agents (AWS)",
     description=(
-        "Intelligent irrigation system powered by AWS Strands Agents, "
+        "Intelligent Irrigation Agent powered by AWS Strands Agents, "
         "Amazon Bedrock, and a custom MCP server."
     ),
     version="1.0.0",

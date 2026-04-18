@@ -33,7 +33,7 @@ logging.basicConfig(level=logging.INFO)
 mcp = FastMCP(
     name="irrigation-system",
     instructions=(
-        "MCP server for the ProtoAI Intelligent Irrigation System. "
+        "MCP server for the Intelligent Irrigation Agent. "
         "Provides sensor readings, garden status, and irrigation control tools."
     ),
 )

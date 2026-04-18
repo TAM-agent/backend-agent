@@ -1,7 +1,7 @@
 {
   "gardens": {
     "garden_1": {
-      "name": "ProtoAI Demo Garden",
+      "name": "Demo Garden",
       "personality": "friendly",
       "location": { "latitude": -33.4569, "longitude": -70.6483 },
       "plant_type": "vegetables",

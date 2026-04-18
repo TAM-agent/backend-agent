@@ -29,7 +29,7 @@ TOOLS_ONLY = "--tools-only" in sys.argv
 GARDEN_ID = "garden_1"
 
 print("\n" + "=" * 60)
-print("  ProtoAI Irrigation — Strands Agents (AWS) Demo")
+print("  Irrigation Agent — Strands Agents (AWS) Demo")
 print("=" * 60)
 
 # ── Feature 1: @tool decorator ──────────────────────────────────────────────
