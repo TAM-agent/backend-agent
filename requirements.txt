@@ -1,4 +1,13 @@
-# Core dependencies for intelligent irrigation agent
+# ============================================================
+# AWS Strands Agents (for feature/strands-agents-aws branch)
+# ============================================================
+strands-agents>=0.1.0          # Core Strands SDK
+mcp[cli]>=1.0.0                # MCP protocol (server + client)
+boto3>=1.34.0                  # AWS SDK (Bedrock access)
+
+# ============================================================
+# Core dependencies for intelligent irrigation agent (Google)
+# ============================================================
 google-cloud-aiplatform[adk,agent-engines]>=1.117.0
 google-genai>=1.9.0
 google-adk>=1.0.0
